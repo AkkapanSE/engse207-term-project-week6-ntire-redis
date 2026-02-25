@@ -1,5 +1,6 @@
-const { query } = require('../config/database.js');
-const Task = require('../models/Task.js');
+// src/repositories/taskRepository.js
+const { query } = require('../config/database');
+const Task = require('../models/Task');
 
 class TaskRepository {
     async findAll() {

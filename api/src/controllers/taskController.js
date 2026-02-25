@@ -1,93 +1,48 @@
-const taskService = require("../services/taskService");
+// src/controllers/taskController.js
+const taskService = require('../services/taskService');
 
 class TaskController {
-
     async getAllTasks(req, res, next) {
         try {
-            const result = await taskService.getAllTasks();
-
-            res.set("X-Cache-Status", result.cache);
-
-            return res.json({
-                success: true,
-                data: result.data,
-                count: result.data.length
-            });
-
-        } catch (err) { next(err); }
+            const tasks = await taskService.getAllTasks();
+            res.json({ success: true, data: tasks, count: tasks.length });
+        } catch (error) { next(error); }
     }
 
     async getTaskById(req, res, next) {
         try {
-            const id = parseInt(req.params.id);
-            const result = await taskService.getTaskById(id);
-
-            if (!result.data) {
-                return res.status(404).json({
-                    success: false,
-                    message: "Task not found"
-                });
-            }
-
-            res.set("X-Cache-Status", result.cache);
-
-            return res.json({
-                success: true,
-                data: result.data
-            });
-
-        } catch (err) { next(err); }
+            const result = await taskService.getTaskById(parseInt(req.params.id));
+            res.set('X-Cache-Status', result.source);
+            res.json({ success: true, data: result.data });
+        } catch (error) { next(error); }
     }
 
     async createTask(req, res, next) {
         try {
             const task = await taskService.createTask(req.body);
-
-            return res.status(201).json({
-                success: true,
-                data: task
-            });
-        } catch (err) { next(err); }
+            res.status(201).json({ success: true, data: task });
+        } catch (error) { next(error); }
     }
 
     async updateTask(req, res, next) {
         try {
-            const id = parseInt(req.params.id);
-            const updated = await taskService.updateTask(id, req.body);
-
-            return res.json({
-                success: true,
-                data: updated
-            });
-
-        } catch (err) { next(err); }
+            const task = await taskService.updateTask(parseInt(req.params.id), req.body);
+            res.json({ success: true, data: task });
+        } catch (error) { next(error); }
     }
 
     async deleteTask(req, res, next) {
         try {
-            const id = parseInt(req.params.id);
-            await taskService.deleteTask(id);
-
-            return res.json({
-                success: true,
-                message: "Task deleted successfully"
-            });
-
-        } catch (err) { next(err); }
+            await taskService.deleteTask(parseInt(req.params.id));
+            res.json({ success: true, message: 'Task deleted successfully' });
+        } catch (error) { next(error); }
     }
 
     async getStatistics(req, res, next) {
         try {
-            const result = await taskService.getStatistics();
-
-            res.set("X-Cache-Status", result.cache);
-
-            return res.json({
-                success: true,
-                data: result.data
-            });
-
-        } catch (err) { next(err); }
+            const stats = await taskService.getStatistics();
+            res.json({ success: true, data: stats });
+        } catch (error) { next(error); }
     }
 }
 

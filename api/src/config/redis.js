@@ -1,3 +1,4 @@
+// src/config/redis.js
 // Redis Cache Configuration — NEW in Week 6!
 //
 // Redis = In-Memory Key-Value Store

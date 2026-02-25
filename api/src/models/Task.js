@@ -1,3 +1,4 @@
+// src/models/Task.js
 class Task {
     constructor(data) {
         this.id = data.id;

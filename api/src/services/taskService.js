@@ -1,136 +1,134 @@
-// Business Logic Layer + Redis Caching (Cache-Aside Pattern)
+// src/services/taskService.js
+// Business Logic Layer + Redis Caching Integration
+//
+// 📌 Cache Strategy: Cache-Aside
+//   GET  → ดู Cache ก่อน → ถ้า MISS → Query DB → เก็บ Cache
+//   POST/PUT/DELETE → ทำงานกับ DB → Invalidate Cache
 
-const redis = require("../config/redis");
-const taskRepository = require("../repositories/taskRepository");
-const Task = require("../models/Task");
+const taskRepository = require('../repositories/taskRepository');
+const Task = require('../models/Task');
+const { getCache, setCache, invalidateCache } = require('../config/redis');
 
+// Cache key constants
 const CACHE_KEYS = {
-    ALL_TASKS: "tasks:all",
-    BY_ID: (id) => `tasks:${id}`,
-    STATS: "tasks:stats"
+    ALL_TASKS: 'tasks:all',
+    TASK_BY_ID: (id) => `tasks:${id}`,
+    STATS: 'tasks:stats'
 };
 
 class TaskService {
 
-    // ---------------------------------------------------------
-    // ⭐ GET ALL TASKS (CACHE HIT / MISS)
-    // ---------------------------------------------------------
+    // GET all tasks — ใช้ Cache
     async getAllTasks() {
-        const key = CACHE_KEYS.ALL_TASKS;
+        // 1. ดู Cache ก่อน
+        const cached = await getCache(CACHE_KEYS.ALL_TASKS);
+        if (cached) return cached;   // 🟢 CACHE HIT
 
-        const cached = await redis.get(key);
-        if (cached) {
-            return { data: JSON.parse(cached), cache: "HIT" };
-        }
+        // 2. ถ้า MISS → Query DB
+        const tasks = await taskRepository.findAll();
+        const json = tasks.map(t => t.toJSON());
 
-        const tasks = await taskRepository.getAllTasks();
+        // 3. เก็บลง Cache (TTL 60 วินาที)
+        await setCache(CACHE_KEYS.ALL_TASKS, json, 60);
 
-        await redis.set(key, JSON.stringify(tasks), { EX: 60 });
-
-        return { data: tasks, cache: "MISS" };
+        return json;  // 🔴 CACHE MISS → got from DB
     }
 
-    // ---------------------------------------------------------
-    // ⭐ GET TASK BY ID (CACHE HIT / MISS)
-    // ---------------------------------------------------------
+    // GET task by ID — ใช้ Cache
     async getTaskById(id) {
-        const key = CACHE_KEYS.BY_ID(id);
+        const cached = await getCache(CACHE_KEYS.TASK_BY_ID(id));
+         if (cached) return { data: cached, source: 'HIT' };
 
-        const cached = await redis.get(key);
-        if (cached) {
-            return { data: JSON.parse(cached), cache: "HIT" };
+        const task = await taskRepository.findById(id);
+        if (!task) {
+            const error = new Error('Task not found');
+            error.statusCode = 404;
+            throw error;
         }
 
-        const task = await taskRepository.getTaskById(id);
-        if (!task) return { data: null, cache: "MISS" };
-
-        await redis.set(key, JSON.stringify(task), { EX: 60 });
-
-        return { data: task, cache: "MISS" };
+         const json = task.toJSON();
+        await setCache(CACHE_KEYS.TASK_BY_ID(id), json, 60);
+        return { data: json, source: 'MISS' };
     }
 
-    // ---------------------------------------------------------
-    // ⭐ CREATE TASK (invalidate all caches)
-    // ---------------------------------------------------------
-    async createTask(data) {
-        const validation = Task.validate(data);
+    // POST create task — Invalidate Cache
+    async createTask(taskData) {
+        const validation = Task.validate(taskData);
         if (!validation.isValid) {
-            const err = new Error(validation.errors.join(", "));
-            err.statusCode = 400;
-            throw err;
+            const error = new Error(validation.errors.join(', '));
+            error.statusCode = 400;
+            throw error;
         }
 
-        const task = await taskRepository.createTask(data);
+        const task = await taskRepository.create(taskData);
 
-        await redis.del(CACHE_KEYS.ALL_TASKS);
-        await redis.del(CACHE_KEYS.STATS);
+        // ❗ Invalidate related caches
+        await invalidateCache('tasks:*');
 
-        return task;
+        return task.toJSON();
     }
 
-    // ---------------------------------------------------------
-    // ⭐ UPDATE TASK
-    // ---------------------------------------------------------
-    async updateTask(id, data) {
-        const existing = await taskRepository.getTaskById(id);
-        if (!existing) {
-            const err = new Error("Task not found");
-            err.statusCode = 404;
-            throw err;
+    // PUT update task — Invalidate Cache
+    async updateTask(id, taskData) {
+        const existingTask = await taskRepository.findById(id);
+        if (!existingTask) {
+            const error = new Error('Task not found');
+            error.statusCode = 404;
+            throw error;
         }
 
-        const updated = await taskRepository.updateTask(id, data);
+        if (existingTask.status === 'DONE' && taskData.status && taskData.status !== 'DONE') {
+            const error = new Error('Cannot change status of completed task');
+            error.statusCode = 400;
+            throw error;
+        }
 
-        await redis.del(CACHE_KEYS.ALL_TASKS);
-        await redis.del(CACHE_KEYS.BY_ID(id));
-        await redis.del(CACHE_KEYS.STATS);
+        const task = await taskRepository.update(id, taskData);
 
-        return updated;
+        // ❗ Invalidate related caches
+        await invalidateCache('tasks:*');
+
+        return task.toJSON();
     }
 
-    // ---------------------------------------------------------
-    // ⭐ DELETE TASK
-    // ---------------------------------------------------------
+    // DELETE task — Invalidate Cache
     async deleteTask(id) {
-        const existing = await taskRepository.getTaskById(id);
-        if (!existing) {
-            const err = new Error("Task not found");
-            err.statusCode = 404;
-            throw err;
+        const existingTask = await taskRepository.findById(id);
+        if (!existingTask) {
+            const error = new Error('Task not found');
+            error.statusCode = 404;
+            throw error;
         }
 
-        const deleted = await taskRepository.deleteTask(id);
+        if (existingTask.status === 'IN_PROGRESS') {
+            const error = new Error('Cannot delete task that is in progress');
+            error.statusCode = 400;
+            throw error;
+        }
 
-        await redis.del(CACHE_KEYS.ALL_TASKS);
-        await redis.del(CACHE_KEYS.BY_ID(id));
-        await redis.del(CACHE_KEYS.STATS);
+        const result = await taskRepository.delete(id);
 
-        return deleted;
+        // ❗ Invalidate related caches
+        await invalidateCache('tasks:*');
+
+        return result;
     }
 
-    // ---------------------------------------------------------
-    // ⭐ STATISTICS (CACHE 30s)
-    // ---------------------------------------------------------
+    // GET statistics — ใช้ Cache
     async getStatistics() {
-        const key = CACHE_KEYS.STATS;
-
-        const cached = await redis.get(key);
-        if (cached) {
-            return { data: JSON.parse(cached), cache: "HIT" };
-        }
+        const cached = await getCache(CACHE_KEYS.STATS);
+        if (cached) return cached;
 
         const counts = await taskRepository.countByStatus();
         const total = counts.TODO + counts.IN_PROGRESS + counts.DONE;
-
         const stats = {
             total,
             byStatus: counts,
             completionRate: total > 0 ? Math.round((counts.DONE / total) * 100) : 0
         };
 
-        await redis.set(key, JSON.stringify(stats), { EX: 30 });
-
-        return { data: stats, cache: "MISS" };
+        await setCache(CACHE_KEYS.STATS, stats, 30);
+        return stats;
     }
 }
 
