@@ -64,3 +64,31 @@ echo "Average: $((DURATION / 100))ms per request" ``
 ` docker exec taskboard-redis redis-cli INFO stats | grep -E "keyspace|hit|miss" ` 
 ![alt text](image-6.png)
 
+## Challenge
+###  เปลี่ยน Load Balancing เป็น Least Connections (default.conf)
+![alt text](image-7.png)
+
+
+## เพิ่ม Cache สำหรับ GET /tasks/:id (taskService.js)
+![alt text](image-8.png)
+![alt text](image-9.png)
+
+
+##  เพิ่ม X-Cache-Status Header (taskController.js) (server.js)
+![alt text](image-10.png)
+![alt text](image-11.png)
+
+
+## เริ่มระบบใหม่
+![alt text](image-12.png)
+![alt text](image-13.png)
+![alt text](image-14.png)
+
+## ทดสอบ Least Connections Load Balancing
+` for i in {1..30}; do curl -s -I http://localhost/api/tasks | grep X-Served-By; done `
+![alt text](image-15.png)
+
+## ทดสอบ Redis Cache และ X-Cache 
+`curl -i http://localhost/api/tasks/1 `
+![alt text](image-16.png)
+![alt text](image-17.png)
