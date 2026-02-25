@@ -18,7 +18,7 @@ services:
   # === Database (Tier 3b) ===
   db:
     image: postgres:16-alpine
-    container_name: taskboard-db
+    container_name: taskboard-db1
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-taskboard_db}
@@ -38,7 +38,7 @@ services:
   # === Redis Cache (Tier 3a) — NEW! ===
   redis:
     image: redis:7-alpine
-    container_name: taskboard-redis
+    container_name: taskboard-redis1
     restart: unless-stopped
     command: redis-server --maxmemory 64mb --maxmemory-policy allkeys-lru
     healthcheck:
@@ -79,7 +79,7 @@ services:
   # === Nginx Load Balancer (Tier 1) ===
   nginx:
     image: nginx:alpine
-    container_name: taskboard-nginx
+    container_name: taskboard-nginx1
     restart: unless-stopped
     ports:
       - "80:80"
